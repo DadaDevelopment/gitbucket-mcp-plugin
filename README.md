@@ -52,7 +52,7 @@ A [GitBucket](https://github.com/gitbucket/gitbucket) plugin that embeds a [Mode
 
 ## Requirements
 
-- **GitBucket**: 4.42.0 – 4.46.0
+- **GitBucket**: 4.42.0 – 4.48.0
 - **Java**: 17 or 21 (required by GitBucket 4.42+)
 
 ## Installation
@@ -114,9 +114,29 @@ Generate the Base64 token:
 echo -n "user:password" | base64
 ```
 
-### Cursor / VS Code (MCP-compatible extensions)
+### Cursor
 
 Use the HTTP transport URL `http://localhost:8080/plugin-mcp/` with Basic auth headers, matching your client's MCP settings format.
+
+### VS Code (MCP-compatible extensions)
+
+Use the HTTP transport URL `http://localhost:8080/plugin-mcp/` with Basic auth headers, matching your client's MCP settings format.
+
+Add to your project's `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "gitbucket": {
+      "type": "http",
+      "url": "http://localhost:8080/plugin-mcp/",
+      "headers": {
+        "Authorization": "Basic <base64(user:password)>"
+      }
+    }
+  }
+}
+```
 
 ### Manual testing with curl
 
