@@ -1,7 +1,7 @@
 package com.newsrx.mcpplugin.tools
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import gitbucket.core.model.{Issue, IssueAssignee, IssueComment, Label, Milestone, Priority}
+import gitbucket.core.model.{CustomField, Issue, IssueAssignee, IssueComment, IssueCustomField, Label, Milestone, Priority}
 import org.junit.runner.RunWith
 import org.scalatestplus.junit.JUnitRunner
 import org.scalatest.funsuite.AnyFunSuite
@@ -27,9 +27,20 @@ class IssueJsonSpec extends AnyFunSuite with Matchers {
     val assignee = IssueAssignee("alice", "project", 12, "carol")
     val milestone = Milestone("alice", "project", 3, "v1", Some("First release"), Some(updated), None)
     val priority = Priority("alice", "project", 4, "High", Some("Urgent"), false, 1, "ff0000")
+    val customField = CustomField(
+      "alice", "project", 5, "workflow_status", "string", None,
+      enableForIssues = true, enableForPullRequests = false
+    )
+    val customFieldValue = IssueCustomField("alice", "project", 12, 5, " In Progress ")
+    val arbitraryField = CustomField(
+      "alice", "project", 6, "Agent / Type", "string", None,
+      enableForIssues = true, enableForPullRequests = false
+    )
+    val arbitraryFieldValue = IssueCustomField("alice", "project", 12, 6, "assistant")
 
     val node = IssueJson.issueNode(
-      mapper, issue, Seq(comment), Seq(label), Seq(assignee), Some(milestone), Some(priority)
+      mapper, issue, Seq(comment), Seq(label), Seq(assignee), Some(milestone), Some(priority),
+      Seq(customField -> Some(customFieldValue), arbitraryField -> Some(arbitraryFieldValue))
     )
 
     node.get("owner").asText() shouldBe "alice"
@@ -45,6 +56,8 @@ class IssueJsonSpec extends AnyFunSuite with Matchers {
     node.get("assignees").get(0).asText() shouldBe "carol"
     node.get("milestone").get("title").asText() shouldBe "v1"
     node.get("priority").get("name").asText() shouldBe "High"
+    node.get("custom_fields").get("workflow_status").asText() shouldBe " In Progress "
+    node.get("custom_fields").get("Agent / Type").asText() shouldBe "assistant"
   }
 
   test("issueNode returns stable empty values when optional related data is absent") {
@@ -53,7 +66,7 @@ class IssueJsonSpec extends AnyFunSuite with Matchers {
       "A task", None, closed = true, created, updated, isPullRequest = false
     )
 
-    val node = IssueJson.issueNode(mapper, issue, Seq.empty, Seq.empty, Seq.empty, None, None)
+    val node = IssueJson.issueNode(mapper, issue, Seq.empty, Seq.empty, Seq.empty, None, None, Seq.empty)
 
     node.get("body").asText() shouldBe ""
     node.get("milestone_id").isNull shouldBe true
@@ -63,5 +76,6 @@ class IssueJsonSpec extends AnyFunSuite with Matchers {
     node.get("assignees").isEmpty shouldBe true
     node.get("milestone").isNull shouldBe true
     node.get("priority").isNull shouldBe true
+    node.get("custom_fields").isEmpty shouldBe true
   }
 }

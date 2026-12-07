@@ -3,8 +3,8 @@ package com.newsrx.mcpplugin.tools
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.newsrx.mcpplugin.mcp.ToolDef
-import gitbucket.core.model.{Account, Issue, IssueAssignee, IssueComment, Label, Milestone, Priority}
-import gitbucket.core.service.{AccountService, IssuesService, LabelsService, MilestonesService, PrioritiesService, RepositoryService}
+import gitbucket.core.model.{Account, CustomField, Issue, IssueAssignee, IssueComment, IssueCustomField, Label, Milestone, Priority}
+import gitbucket.core.service.{AccountService, CustomFieldsService, IssuesService, LabelsService, MilestonesService, PrioritiesService, RepositoryService}
 import gitbucket.core.service.IssuesService.IssueSearchCondition
 import javax.servlet.http.HttpServletRequest
 
@@ -14,6 +14,7 @@ private[tools] trait IssueService
     extends IssuesService
     with RepositoryService
     with AccountService
+    with CustomFieldsService
     with LabelsService
     with PrioritiesService
     with MilestonesService
@@ -27,7 +28,8 @@ private[tools] object IssueJson {
       labels: Seq[Label],
       assignees: Seq[IssueAssignee],
       milestone: Option[Milestone],
-      priority: Option[Priority]
+      priority: Option[Priority],
+      customFields: Seq[(CustomField, Option[IssueCustomField])]
   ): ObjectNode = {
     val n = mapper.createObjectNode()
     n.put("number",     issue.issueId)
@@ -79,6 +81,13 @@ private[tools] object IssueJson {
     assignees.foreach(assignee => assigneeNodes.add(assignee.assigneeUserName))
     n.set[com.fasterxml.jackson.databind.node.ArrayNode]("assignees", assigneeNodes)
 
+    val customFieldNodes = mapper.createObjectNode()
+    customFields.foreach {
+      case (field, Some(value)) => customFieldNodes.put(field.fieldName, value.value)
+      case (_, None)            =>
+    }
+    n.set[ObjectNode]("custom_fields", customFieldNodes)
+
     milestone match {
       case Some(value) =>
         val milestoneNode = mapper.createObjectNode()
@@ -124,7 +133,7 @@ private[tools] object IssueJson {
 
 class ListIssuesTool extends ToolDef with IssueService {
   val name        = "list_issues"
-  val description = "List issues with comments and related metadata (excludes pull requests)"
+  val description = "List issues with comments, custom fields, and related metadata (excludes pull requests)"
 
   def inputSchema(mapper: ObjectMapper) = objectSchema(
     mapper,
@@ -162,7 +171,8 @@ class ListIssuesTool extends ToolDef with IssueService {
           getIssueLabels(owner, repo, issue.issueId),
           getIssueAssignees(owner, repo, issue.issueId),
           issue.milestoneId.flatMap(id => getMilestone(owner, repo, id)),
-          issue.priorityId.flatMap(id => getPriority(owner, repo, id))
+          issue.priorityId.flatMap(id => getPriority(owner, repo, id)),
+          getCustomFieldsWithValue(owner, repo, issue.issueId)
         ))
       }
     }
@@ -178,7 +188,7 @@ class ListIssuesTool extends ToolDef with IssueService {
 
 class GetIssueTool extends ToolDef with IssueService {
   val name        = "get_issue"
-  val description = "Get all issue fields, comments, and related metadata"
+  val description = "Get all issue fields, including custom fields, comments, and related metadata"
 
   def inputSchema(mapper: ObjectMapper) = objectSchema(
     mapper,
@@ -206,7 +216,8 @@ class GetIssueTool extends ToolDef with IssueService {
           getIssueLabels(owner, repo, issue.issueId),
           getIssueAssignees(owner, repo, issue.issueId),
           issue.milestoneId.flatMap(id => getMilestone(owner, repo, id)),
-          issue.priorityId.flatMap(id => getPriority(owner, repo, id))
+          issue.priorityId.flatMap(id => getPriority(owner, repo, id)),
+          getCustomFieldsWithValue(owner, repo, issue.issueId)
         )
         jsonContent(mapper, node)
     }

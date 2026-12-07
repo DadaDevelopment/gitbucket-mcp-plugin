@@ -23,8 +23,8 @@ A [GitBucket](https://github.com/gitbucket/gitbucket) plugin that embeds a [Mode
 
 | Tool | Description |
 |------|-------------|
-| `list_issues` | List issues with comments, labels, assignees, milestone, and priority (open / closed / all) |
-| `get_issue` | Get all issue fields, comments, and related metadata |
+| `list_issues` | List issues with custom fields, comments, labels, assignees, milestone, and priority (open / closed / all) |
+| `get_issue` | Get all issue fields, including custom fields, comments, and related metadata |
 | `create_issue` | Create a new issue |
 | `close_issue` | Close an issue with an optional comment |
 | `reopen_issue` | Reopen a closed issue |

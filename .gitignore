@@ -10,11 +10,29 @@ build/
 *.iws
 .vscode/
 
+# Node.js
+.nvmrc
+node_modules/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pycache/
+*.pytest_cache/
+*.mypy_cache/
+*.venv/
+venv/
+env/
+.env
+
 # Scala
 target/
 *.class
 *.log
 .claude/
+
 # Package files
 *.jar
 *.war
