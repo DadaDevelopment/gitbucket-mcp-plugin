@@ -84,7 +84,7 @@ private[tools] object IssueJson {
     val customFieldNodes = mapper.createObjectNode()
     customFields.foreach {
       case (field, Some(value)) => customFieldNodes.put(field.fieldName, value.value)
-      case (_, None)            =>
+      case (field, None)        => customFieldNodes.putNull(field.fieldName)
     }
     n.set[ObjectNode]("custom_fields", customFieldNodes)
 

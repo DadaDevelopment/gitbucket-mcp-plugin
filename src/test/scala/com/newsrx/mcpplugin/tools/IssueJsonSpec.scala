@@ -78,4 +78,55 @@ class IssueJsonSpec extends AnyFunSuite with Matchers {
     node.get("priority").isNull shouldBe true
     node.get("custom_fields").isEmpty shouldBe true
   }
+
+  test("issueNode includes defined custom fields when their values are unset") {
+    val issue = Issue(
+      "alice", "project", 12, "alice", None, None,
+      "A task", None, closed = false, created, updated, isPullRequest = false
+    )
+    val field = CustomField(
+      "alice", "project", 1, "workflow_status", "string", None,
+      enableForIssues = true, enableForPullRequests = false
+    )
+
+    val node = IssueJson.issueNode(
+      mapper, issue, Seq.empty, Seq.empty, Seq.empty, None, None, Seq(field -> None)
+    )
+
+    node.get("custom_fields").has("workflow_status") shouldBe true
+    node.get("custom_fields").get("workflow_status").isNull shouldBe true
+  }
+
+  test("issueNode preserves values for every supported custom field type") {
+    val issue = Issue(
+      "alice", "project", 12, "alice", None, None,
+      "A task", None, closed = false, created, updated, isPullRequest = false
+    )
+    val valuesByType = Seq(
+      "long" -> "42",
+      "double" -> "3.14",
+      "string" -> "custom text",
+      "date" -> "2026-12-07",
+      "enum" -> "In Progress"
+    )
+    val customFields: Seq[(CustomField, Option[IssueCustomField])] =
+      valuesByType.zipWithIndex.map { case ((fieldType, value), index) =>
+        val fieldId = index + 1
+        val fieldName = s"field_$fieldType"
+        val field = CustomField(
+          "alice", "project", fieldId, fieldName, fieldType, None,
+          enableForIssues = true, enableForPullRequests = false
+        )
+        val fieldValue = IssueCustomField("alice", "project", 12, fieldId, value)
+        field -> Some(fieldValue)
+      }
+
+    val node = IssueJson.issueNode(
+      mapper, issue, Seq.empty, Seq.empty, Seq.empty, None, None, customFields
+    )
+
+    valuesByType.foreach { case (fieldType, value) =>
+      node.get("custom_fields").get(s"field_$fieldType").asText() shouldBe value
+    }
+  }
 }
