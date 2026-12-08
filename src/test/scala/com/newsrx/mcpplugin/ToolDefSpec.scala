@@ -28,6 +28,7 @@ class ToolDefSpec extends AnyFunSuite with Matchers {
     names should contain("list_issues")
     names should contain("get_issue")
     names should contain("create_issue")
+    names should contain("update_issue_custom_fields")
     names should contain("close_issue")
     names should contain("reopen_issue")
     names should contain("add_issue_comment")
@@ -121,6 +122,16 @@ class ToolDefSpec extends AnyFunSuite with Matchers {
     val reqSet = (0 until schema.get("required").size)
       .map(schema.get("required").get(_).asText()).toSet
     reqSet should contain("title")
+  }
+
+  test("update_issue_custom_fields accepts arbitrary string-valued fields") {
+    val tool   = ToolRegistry.find("update_issue_custom_fields", mapper).get
+    val schema = tool.inputSchema(mapper)
+    val required = (0 until schema.get("required").size)
+      .map(schema.get("required").get(_).asText()).toSet
+
+    required should contain allOf ("owner", "repo", "issue_number", "custom_fields")
+    schema.get("properties").get("custom_fields").get("additionalProperties").get("type").asText() shouldBe "string"
   }
 
   test("add_pr_comment requires body") {

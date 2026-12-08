@@ -7,7 +7,7 @@ Usage:
 
 Expects a running GitBucket instance with the plugin deployed.
 Fresh GitBucket auto-creates root/root; pass --user/--password to match.
-Creates test fixtures then exercises all 18 MCP tools via JSON-RPC HTTP.
+Creates test fixtures then exercises the MCP tools via JSON-RPC HTTP.
 """
 
 import argparse
@@ -252,7 +252,8 @@ def run_all_tests(base_url: str, mcp_url: str, auth: str, fixtures: dict):
         names = {t["name"] for t in tools}
         expected = {
             "list_repositories", "get_repository",
-            "list_issues", "get_issue", "create_issue", "close_issue", "reopen_issue", "add_issue_comment",
+            "list_issues", "get_issue", "create_issue", "update_issue_custom_fields",
+            "close_issue", "reopen_issue", "add_issue_comment",
             "get_milestone", "list_milestones", "create_milestone", "update_milestone",
             "list_pull_requests", "get_pull_request", "add_pr_comment", "close_pull_request",
             "reopen_pull_request", "get_pr_diff",

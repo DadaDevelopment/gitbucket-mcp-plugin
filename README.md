@@ -10,7 +10,7 @@ A [GitBucket](https://github.com/gitbucket/gitbucket) plugin that embeds a [Mode
 
 ## Features
 
-18 MCP tools covering the most common developer workflows:
+19 MCP tools covering the most common developer workflows:
 
 ### Repository tools
 
@@ -26,6 +26,7 @@ A [GitBucket](https://github.com/gitbucket/gitbucket) plugin that embeds a [Mode
 | `list_issues` | List issues with custom fields, comments, labels, assignees, milestone, and priority (open / closed / all) |
 | `get_issue` | Get all issue fields, including custom fields, comments, and related metadata |
 | `create_issue` | Create a new issue |
+| `update_issue_custom_fields` | Update one or more custom field values on an issue |
 | `close_issue` | Close an issue with an optional comment |
 | `reopen_issue` | Reopen a closed issue |
 | `add_issue_comment` | Add a comment to an issue |

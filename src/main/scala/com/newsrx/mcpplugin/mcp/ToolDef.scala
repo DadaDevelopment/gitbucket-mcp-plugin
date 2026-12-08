@@ -135,6 +135,7 @@ object ToolRegistry {
       new ListIssuesTool,
       new GetIssueTool,
       new CreateIssueTool,
+      new UpdateIssueCustomFieldsTool,
       new CloseIssueTool,
       new ReopenIssueTool,
       new AddIssueCommentTool,

@@ -24,7 +24,7 @@ src/
         JsonRpc.scala                     # JSON-RPC 2.0 parsing/formatting
         ToolDef.scala                     # Tool interface + registry + schema helpers
       tools/
-        IssueTools.scala                  # 6 issue management tools
+        IssueTools.scala                  # 7 issue management tools
         MilestoneTools.scala              # 4 milestone management tools
         PullRequestTools.scala            # 6 pull request tools
         RepositoryTools.scala             # 2 repository tools
