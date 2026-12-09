@@ -343,19 +343,25 @@ class UpdateIssueCustomFieldsTool extends ToolDef with IssueService {
       field -> value
     }
 
-    updates.foreach { case (field, value) =>
-      insertOrUpdateCustomFieldValue(field, owner, repo, issueNumber, value)
-    }
+    try {
+      updates.foreach { case (field, value) =>
+        insertOrUpdateCustomFieldValue(field, owner, repo, issueNumber, value)
+      }
 
-    val result = mapper.createObjectNode()
-    result.put("issue_number", issueNumber)
-    val customFields = mapper.createObjectNode()
-    getCustomFieldsWithValue(owner, repo, issueNumber).foreach {
-      case (field, Some(value)) => customFields.put(field.fieldName, value.value)
-      case (field, None)        => customFields.putNull(field.fieldName)
+      val result = mapper.createObjectNode()
+      result.put("issue_number", issueNumber)
+      val customFields = mapper.createObjectNode()
+      getCustomFieldsWithValue(owner, repo, issueNumber).foreach {
+        case (field, Some(value)) => customFields.put(field.fieldName, value.value)
+        case (field, None)        => customFields.putNull(field.fieldName)
+      }
+      result.set[ObjectNode]("custom_fields", customFields)
+      jsonContent(mapper, result)
+    } catch {
+      case e: Exception =>
+        session.conn.rollback()
+        throw e
     }
-    result.set[ObjectNode]("custom_fields", customFields)
-    jsonContent(mapper, result)
   }
 }
 
