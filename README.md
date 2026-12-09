@@ -153,7 +153,19 @@ curl -s -u root:root \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","method":"tools/call","params":{"name":"list_issues","arguments":{"owner":"root","repo":"myrepo","state":"open"}},"id":2}' \
   http://localhost:8080/plugin-mcp/
+
+# Update custom fields on an issue
+curl -s -u root:root \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","method":"tools/call","params":{"name":"update_issue_custom_fields","arguments":{"owner":"root","repo":"myrepo","issue_number":42,"custom_fields":{"Status":"In Progress","Agent / Type":"assistant"}}},"id":3}' \
+  http://localhost:8080/plugin-mcp/
 ```
+
+Replace the example field names with custom fields configured for the repository and enabled for
+issues. Values must be strings; numeric, date, and enum fields are checked against their configured
+types and constraints. Only fields present in `custom_fields` are updated, and the response returns
+the current values of all configured fields for the issue. An empty string stores an empty value
+(it does not remove the field); `get_issue` will return that value as `""`.
 
 ### Manual testing with MCP Inspector
 
@@ -191,7 +203,10 @@ npx @modelcontextprotocol/inspector \
 ./gradlew test
 ```
 
-Unit tests cover JSON-RPC protocol parsing, tool registration, schema validation, argument parsing, and milestone serialization.
+Unit tests cover JSON-RPC protocol parsing, tool registration, schema validation, argument parsing,
+milestone serialization, and custom-field update execution. The custom-field execution tests verify
+multiple updates, preservation of unspecified fields, updated response values, and that invalid
+fields are rejected before any write.
 
 ### Integration tests
 
@@ -204,7 +219,10 @@ cp build/libs/gitbucket-mcp-plugin-*.jar $GITBUCKET_HOME/plugins/
 python3 scripts/integration_test.py --host localhost --port 8080 --user root --password root
 ```
 
-The script creates test fixtures, exercises the MCP tools, including milestone lifecycle operations, and reports a pass/fail summary.
+The script creates test fixtures, verifies tool registration, exercises the available integration
+flows (including milestone lifecycle operations), and reports a pass/fail summary. It currently
+checks that `update_issue_custom_fields` is listed but does not perform an update; testing persistence
+requires a repository with custom fields enabled for issues.
 
 ## Contributing
 

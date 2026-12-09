@@ -30,10 +30,13 @@ src/
         RepositoryTools.scala             # 2 repository tools
         SessionSupport.scala              # Database session acquisition
   test/scala/com/newsrx/mcpplugin/
-    JsonRpcSpec.scala                     # JSON-RPC protocol tests (15)
-    ToolDefSpec.scala                     # Registry and schema tests (23)
-    ToolArgParseSpec.scala                # Argument parsing tests (22)
-    tools/MilestoneJsonSpec.scala         # Milestone JSON and date tests
+    JsonRpcSpec.scala                     # JSON-RPC protocol tests
+    ToolDefSpec.scala                     # Tool registry and input schema tests
+    ToolArgParseSpec.scala                # Tool argument parsing tests
+    tools/
+      IssueCustomFieldValuesSpec.scala    # Custom-field validation and update execution tests
+      IssueJsonSpec.scala                 # Issue response serialization tests
+      MilestoneJsonSpec.scala             # Milestone JSON and date tests
 scripts/
   integration_test.py                     # End-to-end integration test runner
 ```
@@ -41,15 +44,22 @@ scripts/
 ## Running tests
 
 ```bash
-./gradlew test                # unit tests
-python3 scripts/integration_test.py ...  # integration tests (needs GitBucket)
+./gradlew test
+python3 scripts/integration_test.py --host localhost --port 8080 --user root --password root
 ```
+
+The unit suite covers custom-field request parsing and validation, as well as update execution:
+multiple values, preservation of unspecified values, returned field values, and rejection before
+any write when a requested field is invalid. These execution tests use a fake service and do not
+require a running GitBucket instance. The integration runner checks that the tool is advertised;
+to verify persistence against GitBucket, use a test repository with custom fields enabled for issues.
 
 ## Adding a new tool
 
 1. Add a class in the appropriate `*Tools.scala` file, extending `ToolDef` and the relevant service trait.
 2. Register it in `ToolDef.scala` → `ToolRegistry.all`.
-3. Add unit tests in `ToolDefSpec.scala` and/or `ToolArgParseSpec.scala`.
+3. Add schema and argument tests in `ToolDefSpec.scala` and/or `ToolArgParseSpec.scala`, plus
+   service-independent execution tests where the tool performs writes.
 4. Add an integration test case in `scripts/integration_test.py`.
 
 ## Pull requests
