@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import gitbucket.core.model.Account
 import javax.servlet.http.HttpServletRequest
 
+final class ToolAuthorizationException(message: String) extends RuntimeException(message)
+
 /** A single MCP tool. */
 trait ToolDef {
   def name: String

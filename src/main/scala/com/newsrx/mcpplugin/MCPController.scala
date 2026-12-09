@@ -1,7 +1,7 @@
 package com.newsrx.mcpplugin
 
 import com.fasterxml.jackson.databind.node.ObjectNode
-import com.newsrx.mcpplugin.mcp.{JsonRpc, ToolRegistry}
+import com.newsrx.mcpplugin.mcp.{JsonRpc, ToolAuthorizationException, ToolRegistry}
 import com.newsrx.mcpplugin.tools.SessionSupport
 import gitbucket.core.controller.ControllerBase
 import gitbucket.core.model.Account
@@ -123,6 +123,8 @@ class MCPController
           val result = tool.execute(args, account, request, mapper)
           JsonRpc.successResponse(mapper, req.id, result)
         } catch {
+          case e: ToolAuthorizationException =>
+            JsonRpc.errorResponse(mapper, req.id, JsonRpc.McpError, e.getMessage)
           case e: NoSuchElementException =>
             JsonRpc.errorResponse(mapper, req.id, JsonRpc.McpError - 1, e.getMessage)
           case e: IllegalArgumentException =>

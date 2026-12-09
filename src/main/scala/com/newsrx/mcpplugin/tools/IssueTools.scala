@@ -2,7 +2,7 @@ package com.newsrx.mcpplugin.tools
 
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 import com.fasterxml.jackson.databind.node.ObjectNode
-import com.newsrx.mcpplugin.mcp.ToolDef
+import com.newsrx.mcpplugin.mcp.{ToolAuthorizationException, ToolDef}
 import gitbucket.core.model.{Account, CustomField, Issue, IssueAssignee, IssueComment, IssueCustomField, Label, Milestone, Priority}
 import gitbucket.core.service.{AccountService, CustomFieldsService, IssuesService, LabelsService, MilestonesService, PrioritiesService, RepositoryService}
 import gitbucket.core.service.IssuesService.IssueSearchCondition
@@ -301,12 +301,24 @@ class UpdateIssueCustomFieldsTool extends ToolDef with IssueService {
   }
 
   def execute(args: JsonNode, account: Account, request: HttpServletRequest, mapper: ObjectMapper): JsonNode = {
+    if (account == null) {
+      throw new ToolAuthorizationException("authentication required")
+    }
+
     val owner       = str(args, "owner")
     val repo        = str(args, "repo")
     val issueNumber = int(args, "issue_number")
     val requested   = IssueCustomFieldValues.requested(args)
 
     implicit val session = blockingSession(request)
+
+    getRepository(owner, repo) match {
+      case None =>
+        throw new NoSuchElementException(s"repository $owner/$repo not found")
+      case Some(repository) if !isWritable(repository.repository, Some(account)) =>
+        throw new ToolAuthorizationException(s"write access denied for $owner/$repo")
+      case Some(_) =>
+    }
 
     val issue = getIssue(owner, repo, issueNumber.toString).getOrElse(
       throw new NoSuchElementException(s"issue #$issueNumber not found in $owner/$repo")
