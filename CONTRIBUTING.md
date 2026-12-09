@@ -51,8 +51,10 @@ python3 scripts/integration_test.py --host localhost --port 8080 --user root --p
 The unit suite covers custom-field request parsing and validation, as well as update execution:
 multiple values, preservation of unspecified values, returned field values, and rejection before
 any write when a requested field is invalid. These execution tests use a fake service and do not
-require a running GitBucket instance. The integration runner checks that the tool is advertised;
-to verify persistence against GitBucket, use a test repository with custom fields enabled for issues.
+require a running GitBucket instance. The integration runner creates a temporary repository, adds
+issue custom fields, and verifies that a multi-field update persists through `get_issue`. It deletes
+the temporary repository after the run, so the configured GitBucket user must be able to create and
+delete repositories.
 
 ## Adding a new tool
 

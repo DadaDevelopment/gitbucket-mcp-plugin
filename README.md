@@ -219,10 +219,11 @@ cp build/libs/gitbucket-mcp-plugin-*.jar $GITBUCKET_HOME/plugins/
 python3 scripts/integration_test.py --host localhost --port 8080 --user root --password root
 ```
 
-The script creates test fixtures, verifies tool registration, exercises the available integration
-flows (including milestone lifecycle operations), and reports a pass/fail summary. It currently
-checks that `update_issue_custom_fields` is listed but does not perform an update; testing persistence
-requires a repository with custom fields enabled for issues.
+The script creates a temporary repository and issue custom fields, verifies tool registration,
+exercises the available integration flows (including a multi-field custom-field update whose
+persisted values are checked through `get_issue`), and reports a pass/fail summary. It deletes the
+temporary repository after the run, so the configured GitBucket user must be able to create and
+delete repositories.
 
 ## Contributing
 

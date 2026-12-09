@@ -18,6 +18,9 @@ import urllib.request
 import urllib.parse
 import urllib.error
 import base64
+import uuid
+import http.cookiejar
+import re
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
@@ -30,6 +33,11 @@ GITBUCKET_VERSIONS = None  # filled in from args
 PASSED = []
 FAILED = []
 FIXTURE_ISSUE_BODY = "This is the issue body created by the integration test suite."
+INITIAL_CUSTOM_FIELDS = {
+    "agent": "planner",
+    "status": "open",
+    "priority": "medium",
+}
 EXPECTED_ISSUE_COMMENT_BODIES = (
     "Integration test comment one",
     "Integration test comment two",
@@ -42,7 +50,13 @@ def basic_auth(user: str, password: str) -> str:
     return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
 
 
-def http_post(url: str, data: dict | str, headers: dict = None, auth: str = None) -> tuple[int, str]:
+def http_post(
+    url: str,
+    data: dict | str,
+    headers: dict = None,
+    auth: str = None,
+    opener=None,
+) -> tuple[int, str]:
     if isinstance(data, dict):
         body = urllib.parse.urlencode(data).encode()
         content_type = "application/x-www-form-urlencoded"
@@ -59,7 +73,7 @@ def http_post(url: str, data: dict | str, headers: dict = None, auth: str = None
             req.add_header(k, v)
 
     try:
-        with urllib.request.urlopen(req) as resp:
+        with (opener.open(req) if opener else urllib.request.urlopen(req)) as resp:
             return resp.status, resp.read().decode()
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode()
@@ -67,12 +81,12 @@ def http_post(url: str, data: dict | str, headers: dict = None, auth: str = None
         return 0, str(e)
 
 
-def http_get(url: str, auth: str = None) -> tuple[int, str]:
+def http_get(url: str, auth: str = None, opener=None) -> tuple[int, str]:
     req = urllib.request.Request(url)
     if auth:
         req.add_header("Authorization", auth)
     try:
-        with urllib.request.urlopen(req) as resp:
+        with (opener.open(req) if opener else urllib.request.urlopen(req)) as resp:
             return resp.status, resp.read().decode()
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode()
@@ -118,35 +132,115 @@ def api_post(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, d
         return code, {}
 
 
-def create_test_fixtures(base_url: str, user: str, password: str) -> dict:
+def gitbucket_web_session(base_url: str, user: str, password: str):
+    cookies = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
+    code, body = http_post(
+        f"{base_url}/signin",
+        {"userName": user, "password": password, "hash": ""},
+        opener=opener,
+    )
+    if not 200 <= code < 300:
+        raise RuntimeError(f"GitBucket web sign-in failed: HTTP {code}: {body[:200]}")
+    return opener
+
+
+def cleanup_test_repository(
+    base_url: str,
+    owner: str,
+    repo: str,
+    auth: str,
+    field_ids: list[int],
+    opener,
+):
+    for field_id in reversed(field_ids):
+        code, body = http_post(
+            f"{base_url}/{owner}/{repo}/settings/issues/fields/{field_id}/delete",
+            {},
+            opener=opener,
+        )
+        if code != 200:
+            raise RuntimeError(
+                f"Failed to delete custom field {field_id} from {repo}: HTTP {code}: {body[:200]}"
+            )
+
+    code, body = http_post(
+        f"{base_url}/{owner}/{repo}/settings/delete", {}, opener=opener
+    )
+    if not 200 <= code < 300:
+        raise RuntimeError(f"Failed to delete test repository {repo}: HTTP {code}: {body[:200]}")
+
+    code, body = http_get(f"{base_url}/api/v3/repos/{owner}/{repo}", auth=auth)
+    if code != 404:
+        raise RuntimeError(
+            f"Test repository {repo} still exists after cleanup: HTTP {code}: {body[:200]}"
+        )
+
+
+def create_test_fixtures(base_url: str, user: str, password: str, opener) -> dict:
     auth = basic_auth(user, password)
     print("  Creating test fixtures ...")
+    repo_name = f"mcp-test-{uuid.uuid4().hex[:12]}"
+    repo_created = False
+    custom_field_ids = []
 
-    # Create repo
-    code, repo = api_post(base_url, "/user/repos", {
-        "name": "mcp-test-repo",
-        "description": "Integration test repository",
-        "private": False,
-        "auto_init": True,
-    }, auth)
-    if code not in (200, 201, 422):  # 422 = already exists
-        raise RuntimeError(f"Failed to create repo: HTTP {code}")
-    print(f"  Repo mcp-test-repo created/exists (HTTP {code}).")
+    try:
+        code, _ = api_post(base_url, "/user/repos", {
+            "name": repo_name,
+            "description": "Temporary integration test repository",
+            "private": False,
+            "auto_init": True,
+        }, auth)
+        if code not in (200, 201):
+            raise RuntimeError(f"Failed to create repository {repo_name}: HTTP {code}")
+        repo_created = True
+        print(f"  Repo {repo_name} created (HTTP {code}).")
 
-    # Create issue
-    code, issue = api_post(base_url, f"/repos/{user}/mcp-test-repo/issues", {
-        "title": "Test issue for MCP",
-        "body": FIXTURE_ISSUE_BODY,
-    }, auth)
-    issue_number = issue.get("number", 1)
-    print(f"  Issue #{issue_number} created (HTTP {code}).")
+        for field_name in INITIAL_CUSTOM_FIELDS:
+            code, body = http_post(
+                f"{base_url}/{user}/{repo_name}/settings/issues/fields/new",
+                {
+                    "fieldName": field_name,
+                    "fieldType": "string",
+                    "constraints": "",
+                    "enableForIssues": "true",
+                    "enableForPullRequests": "false",
+                },
+                opener=opener,
+            )
+            field_id_match = re.search(r'id="field-row-(\d+)"', body)
+            if code == 200 and field_id_match:
+                custom_field_ids.append(int(field_id_match.group(1)))
+            if code != 200 or field_name not in body or not field_id_match:
+                raise RuntimeError(
+                    f"Failed to create issue custom field {field_name}: HTTP {code}: {body[:200]}"
+                )
 
-    return {
-        "repo": "mcp-test-repo",
-        "owner": user,
-        "issue": issue_number,
-        "issue_body": FIXTURE_ISSUE_BODY,
-    }
+        code, issue = api_post(base_url, f"/repos/{user}/{repo_name}/issues", {
+            "title": "Custom-field update integration test",
+            "body": FIXTURE_ISSUE_BODY,
+        }, auth)
+        if code not in (200, 201) or not isinstance(issue.get("number"), int):
+            raise RuntimeError(f"Failed to create test issue: HTTP {code}: {issue}")
+        issue_number = issue["number"]
+        print(f"  Issue #{issue_number} created with custom fields.")
+
+        return {
+            "repo": repo_name,
+            "owner": user,
+            "issue": issue_number,
+            "issue_body": FIXTURE_ISSUE_BODY,
+            "custom_field_ids": custom_field_ids,
+        }
+    except Exception as error:
+        if repo_created:
+            try:
+                cleanup_test_repository(
+                    base_url, user, repo_name, auth, custom_field_ids, opener
+                )
+            except RuntimeError as cleanup_error:
+                raise RuntimeError(f"{error}; additionally, {cleanup_error}") from error
+        raise
 
 
 # ── MCP client ────────────────────────────────────────────────────────────────
@@ -310,6 +404,40 @@ def run_all_tests(base_url: str, mcp_url: str, auth: str, fixtures: dict):
         assert data.get("comments") == [], f"Unexpected comments on new issue: {data}"
         assert data.get("comment_count") == 0, f"Unexpected comment_count on new issue: {data}"
 
+    def test_update_issue_custom_fields():
+        initial = assert_json(tool_call(mcp_url, auth, "get_issue", {
+            "owner": owner, "repo": repo, "number": issue_no,
+        }))
+        initial_fields = initial.get("custom_fields")
+        assert isinstance(initial_fields, dict), f"Missing custom_fields in get_issue: {initial}"
+        for name, value in INITIAL_CUSTOM_FIELDS.items():
+            assert initial_fields.get(name) == value, \
+                f"Expected initial {name}={value!r}, got {initial_fields.get(name)!r}: {initial}"
+
+        update_result = assert_json(tool_call(mcp_url, auth, "update_issue_custom_fields", {
+            "owner": owner,
+            "repo": repo,
+            "issue_number": issue_no,
+            "custom_fields": {
+                "agent": "implementer",
+                "status": "in_progress",
+            },
+        }))
+        assert update_result.get("issue_number") == issue_no, \
+            f"Update response referred to the wrong issue: {update_result}"
+
+        persisted = assert_json(tool_call(mcp_url, auth, "get_issue", {
+            "owner": owner, "repo": repo, "number": issue_no,
+        }))
+        persisted_fields = persisted.get("custom_fields")
+        assert isinstance(persisted_fields, dict), f"Missing custom_fields in get_issue: {persisted}"
+        assert persisted_fields.get("agent") == "implementer", \
+            f"Updated agent was not persisted: {persisted}"
+        assert persisted_fields.get("status") == "in_progress", \
+            f"Updated status was not persisted: {persisted}"
+        assert persisted_fields.get("priority") == "medium", \
+            f"Unrequested priority was not preserved: {persisted}"
+
     def test_create_issue():
         resp = tool_call(mcp_url, auth, "create_issue", {
             "owner": owner, "repo": repo,
@@ -469,6 +597,7 @@ def run_all_tests(base_url: str, mcp_url: str, auth: str, fixtures: dict):
     print("\n[Issue tools]")
     run_test("list_issues",                test_list_issues)
     run_test("get_issue",                  test_get_issue)
+    run_test("update_issue_custom_fields (persisted)", test_update_issue_custom_fields)
     run_test("create_issue",               test_create_issue)
     run_test("add_issue_comment",          test_add_issue_comment)
     run_test("close_issue / reopen_issue", test_close_and_reopen_issue)
@@ -507,13 +636,52 @@ def main():
     if not wait_for_gitbucket(base_url, args.user, args.password):
         sys.exit(1)
 
+    fixtures = None
+    web_opener = None
     try:
-        fixtures = create_test_fixtures(base_url, args.user, args.password)
-    except RuntimeError as e:
+        web_opener = gitbucket_web_session(base_url, args.user, args.password)
+        fixtures = create_test_fixtures(base_url, args.user, args.password, web_opener)
+        initial = assert_json(tool_call(mcp_url, auth, "update_issue_custom_fields", {
+            "owner": fixtures["owner"],
+            "repo": fixtures["repo"],
+            "issue_number": fixtures["issue"],
+            "custom_fields": INITIAL_CUSTOM_FIELDS,
+        }))
+        if initial.get("issue_number") != fixtures["issue"]:
+            raise RuntimeError(f"Failed to initialize custom-field fixture: {initial}")
+    except (AssertionError, RuntimeError) as e:
         print(f"ERROR: Failed to create test fixtures: {e}")
+        if fixtures is not None:
+            try:
+                cleanup_test_repository(
+                    base_url,
+                    fixtures["owner"],
+                    fixtures["repo"],
+                    auth,
+                    fixtures["custom_field_ids"],
+                    web_opener,
+                )
+                print(f"  Removed temporary repository {fixtures['repo']}.")
+            except RuntimeError as cleanup_error:
+                print(f"ERROR: Failed to clean up test fixtures: {cleanup_error}")
         sys.exit(1)
 
-    run_all_tests(base_url, mcp_url, auth, fixtures)
+    try:
+        run_all_tests(base_url, mcp_url, auth, fixtures)
+    finally:
+        try:
+            cleanup_test_repository(
+                base_url,
+                fixtures["owner"],
+                fixtures["repo"],
+                auth,
+                fixtures["custom_field_ids"],
+                web_opener,
+            )
+            print(f"  Removed temporary repository {fixtures['repo']}.")
+        except RuntimeError as e:
+            FAILED.append("fixture cleanup")
+            print(f"  ERROR fixture cleanup: {e}")
 
     total = len(PASSED) + len(FAILED)
     print(f"\n=== Results: {len(PASSED)}/{total} passed ===")
