@@ -154,7 +154,9 @@ private[tools] object IssueCustomFieldValues {
   }
 
   def validate(field: CustomField, value: String): Option[String] = {
-    if (value.isEmpty) {
+    if (value.length > 200) {
+      Some(s"custom field '${field.fieldName}' must not exceed 200 characters")
+    } else if (value.isEmpty) {
       None
     } else {
       field.fieldType match {
