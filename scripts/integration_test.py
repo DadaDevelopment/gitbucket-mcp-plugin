@@ -121,7 +121,7 @@ def wait_for_gitbucket(base_url: str, user: str, password: str, timeout: int = 1
     return False
 
 
-def api_post(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, dict]:
+def api_post(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, object]:
     code, body = http_post(
         f"{base_url}/api/v3{path}",
         json.dumps(payload),
@@ -130,10 +130,18 @@ def api_post(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, d
     try:
         return code, json.loads(body)
     except Exception:
-        return code, {}
+        return code, body
 
 
-def api_put(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, dict]:
+def api_get(base_url: str, path: str, auth: str) -> tuple[int, object]:
+    code, body = http_get(f"{base_url}/api/v3{path}", auth=auth)
+    try:
+        return code, json.loads(body)
+    except Exception:
+        return code, body
+
+
+def api_put(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, object]:
     req = urllib.request.Request(
         f"{base_url}/api/v3{path}",
         data=json.dumps(payload).encode(),
@@ -146,13 +154,16 @@ def api_put(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, di
     try:
         with urllib.request.urlopen(req) as resp:
             body = resp.read().decode()
-            return resp.status, json.loads(body) if body else {}
+            try:
+                return resp.status, json.loads(body)
+            except Exception:
+                return resp.status, body
     except urllib.error.HTTPError as e:
         body = e.read().decode()
         try:
             return e.code, json.loads(body)
         except Exception:
-            return e.code, {}
+            return e.code, body
 
 
 def gitbucket_web_session(base_url: str, user: str, password: str):
@@ -339,10 +350,82 @@ def create_test_fixtures(base_url: str, user: str, password: str, opener) -> dic
         issue_number = issue["number"]
         print(f"  Issue #{issue_number} created with custom fields.")
 
+        code, branches = api_get(base_url, f"/repos/{user}/{repo_name}/branches", auth)
+        branch_list = branches if code == 200 and isinstance(branches, list) else []
+        if not branch_list:
+            raise RuntimeError(f"Failed to resolve a branch for pull request fixture: HTTP {code}: {branches}")
+
+        code, repository = api_get(base_url, f"/repos/{user}/{repo_name}", auth)
+        default_branch = (
+            repository.get("default_branch")
+            if code == 200 and isinstance(repository, dict)
+            else None
+        )
+        base_branch = next(
+            (branch for branch in branch_list if branch.get("name") == default_branch),
+            branch_list[0],
+        )
+        default_branch = base_branch.get("name")
+        base_sha = base_branch.get("commit", {}).get("sha")
+
+        if base_sha:
+            head_branch = f"mcp-pr-{uuid.uuid4().hex[:8]}"
+            code, ref = api_post(base_url, f"/repos/{user}/{repo_name}/git/refs", {
+                "ref": f"refs/heads/{head_branch}",
+                "sha": base_sha,
+            }, auth)
+            if code not in (200, 201):
+                raise RuntimeError(f"Failed to create pull request branch: HTTP {code}: {ref}")
+
+            pr_issue_code, pr_issue = api_post(base_url, f"/repos/{user}/{repo_name}/issues", {
+                "title": "Pull request target issue",
+                "body": "Used to verify issue tools reject pull request numbers",
+            }, auth)
+            if pr_issue_code not in (200, 201) or not isinstance(pr_issue, dict):
+                raise RuntimeError(
+                    f"Failed to create pull request target issue: HTTP {pr_issue_code}: {pr_issue}"
+                )
+
+            pr_file = f"mcp-pr-{uuid.uuid4().hex[:8]}.txt"
+            pr_file_content = base64.b64encode(
+                b"This file creates a commit for the integration test pull request."
+            ).decode()
+            code, file_result = api_put(
+                base_url,
+                f"/repos/{user}/{repo_name}/contents/{pr_file}",
+                {
+                    "message": "Add pull request integration test file",
+                    "content": pr_file_content,
+                    "branch": head_branch,
+                },
+                auth,
+            )
+            if code not in (200, 201) or not isinstance(file_result, dict):
+                raise RuntimeError(
+                    f"Failed to create pull request head commit: HTTP {code}: {file_result}"
+                )
+
+            code, pull_request = api_post(base_url, f"/repos/{user}/{repo_name}/pulls", {
+                "issue": pr_issue["number"],
+                "head": head_branch,
+                "base": default_branch,
+            }, auth)
+            if not isinstance(pull_request, dict):
+                raise RuntimeError(
+                    f"Failed to create test pull request: HTTP {code}: {pull_request}"
+                )
+            if code not in (200, 201) or not isinstance(pull_request.get("number"), int):
+                raise RuntimeError(f"Failed to create test pull request: HTTP {code}: {pull_request}")
+            pull_request_number = pull_request["number"]
+            print(f"  Pull request #{pull_request_number} created.")
+        else:
+            raise RuntimeError("Failed to resolve the default branch SHA for pull request fixture")
+
         return {
             "repo": repo_name,
             "owner": user,
             "issue": issue_number,
+            "pull_request": pull_request_number,
             "issue_body": FIXTURE_ISSUE_BODY,
             "custom_field_ids": custom_field_ids,
             "guest_user": guest_user,
@@ -517,6 +600,7 @@ def run_all_tests(base_url: str, mcp_url: str, auth: str, fixtures: dict):
     owner = fixtures["owner"]
     repo = fixtures["repo"]
     issue_no = fixtures["issue"]
+    pull_request_no = fixtures["pull_request"]
     issue_body = fixtures["issue_body"]
     guest_auth = basic_auth(fixtures["guest_user"], fixtures["guest_password"])
 
@@ -718,6 +802,25 @@ def run_all_tests(base_url: str, mcp_url: str, auth: str, fixtures: dict):
 
         reopen_resp = tool_call(mcp_url, auth, "reopen_issue", {"owner": owner, "repo": repo, "number": n})
         assert_ok(reopen_resp)
+
+    def test_issue_tools_reject_pull_request_number():
+        def assert_pull_request_target_error(tool_name: str, arguments: dict):
+            response = tool_call(mcp_url, auth, tool_name, arguments)
+            assert "error" in response, f"{tool_name} accepted pull request #{pull_request_no}: {response}"
+            message = response["error"].get("message", "")
+            assert "is a pull request" in message, \
+                f"{tool_name} returned the wrong target error: {message}"
+
+        assert_pull_request_target_error("close_issue", {
+            "owner": owner, "repo": repo, "number": pull_request_no,
+        })
+        assert_pull_request_target_error("reopen_issue", {
+            "owner": owner, "repo": repo, "number": pull_request_no,
+        })
+        assert_pull_request_target_error("add_issue_comment", {
+            "owner": owner, "repo": repo, "number": pull_request_no,
+            "body": "This comment must not be added",
+        })
 
     def test_milestone_lifecycle():
         created = assert_json(tool_call(mcp_url, auth, "create_milestone", {
@@ -978,6 +1081,7 @@ def run_all_tests(base_url: str, mcp_url: str, auth: str, fixtures: dict):
     run_test("create_issue",               test_create_issue)
     run_test("add_issue_comment",          test_add_issue_comment)
     run_test("close_issue / reopen_issue", test_close_and_reopen_issue)
+    run_test("issue tools reject pull request numbers", test_issue_tools_reject_pull_request_number)
     run_test("get_issue (not found)",      test_get_issue_not_found)
     run_test("boundary values",             test_boundary_values)
 

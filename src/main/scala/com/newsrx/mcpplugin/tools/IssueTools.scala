@@ -182,7 +182,17 @@ private[tools] object IssueCustomFieldValues {
           Some(s"custom field '${field.fieldName}' has unsupported type '$fieldType'")
       }
     }
+
   }
+}
+
+private[tools] object IssueTarget {
+  def requireRegularIssue(owner: String, repo: String, number: Int, issue: Issue): Issue =
+    if (issue.isPullRequest) {
+      throw new IllegalArgumentException(s"issue #$number in $owner/$repo is a pull request")
+    } else {
+      issue
+    }
 }
 
 // ── list_issues ─────────────────────────────────────────────────────────────
@@ -270,6 +280,7 @@ class GetIssueTool extends ToolDef with IssueService {
       case None =>
         throw new NoSuchElementException(s"issue #$number not found in $owner/$repo")
       case Some(issue) =>
+        IssueTarget.requireRegularIssue(owner, repo, number, issue)
         val node = IssueJson.issueNode(
           mapper,
           issue,
@@ -324,9 +335,7 @@ class UpdateIssueCustomFieldsTool extends ToolDef with IssueService {
     val issue = getIssue(owner, repo, issueNumber.toString).getOrElse(
       throw new NoSuchElementException(s"issue #$issueNumber not found in $owner/$repo")
     )
-    if (issue.isPullRequest) {
-      throw new IllegalArgumentException(s"issue #$issueNumber in $owner/$repo is a pull request")
-    }
+    IssueTarget.requireRegularIssue(owner, repo, issueNumber, issue)
 
     val availableFields = getCustomFields(owner, repo)
     val updates = requested.map { case (fieldName, value) =>
@@ -430,9 +439,10 @@ class CloseIssueTool extends ToolDef with IssueService {
     implicit val session = blockingSession(request)
     requireRepositoryWrite(owner, repo, account)
 
-    getIssue(owner, repo, number.toString).getOrElse(
+    val issue = getIssue(owner, repo, number.toString).getOrElse(
       throw new NoSuchElementException(s"issue #$number not found in $owner/$repo")
     )
+    IssueTarget.requireRegularIssue(owner, repo, number, issue)
 
     reason.foreach(r => createComment(owner, repo, account.userName, number, r, "close"))
     updateClosed(owner, repo, number, closed = true)
@@ -463,9 +473,10 @@ class ReopenIssueTool extends ToolDef with IssueService {
     implicit val session = blockingSession(request)
     requireRepositoryWrite(owner, repo, account)
 
-    getIssue(owner, repo, number.toString).getOrElse(
+    val issue = getIssue(owner, repo, number.toString).getOrElse(
       throw new NoSuchElementException(s"issue #$number not found in $owner/$repo")
     )
+    IssueTarget.requireRegularIssue(owner, repo, number, issue)
 
     createComment(owner, repo, account.userName, number, "", "reopen")
     updateClosed(owner, repo, number, closed = false)
@@ -498,9 +509,10 @@ class AddIssueCommentTool extends ToolDef with IssueService {
     implicit val session = blockingSession(request)
     requireRepositoryWrite(owner, repo, account)
 
-    getIssue(owner, repo, number.toString).getOrElse(
+    val issue = getIssue(owner, repo, number.toString).getOrElse(
       throw new NoSuchElementException(s"issue #$number not found in $owner/$repo")
     )
+    IssueTarget.requireRegularIssue(owner, repo, number, issue)
 
     val commentId = createComment(owner, repo, account.userName, number, body, "comment")
 
