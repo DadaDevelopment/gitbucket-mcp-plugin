@@ -20,12 +20,6 @@ jobs:
             gitbucket: '4.48.0'
           - java: '17'
             gitbucket: '4.47.0'
-          - java: '17'
-            gitbucket: '4.46.0'
-          - java: '17'
-            gitbucket: '4.45.0'
-          - java: '17'
-            gitbucket: '4.44.0'
           # Java 21 × latest GitBucket
           - java: '21'
             gitbucket: '4.48.0'

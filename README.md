@@ -53,7 +53,7 @@ A [GitBucket](https://github.com/gitbucket/gitbucket) plugin that embeds a [Mode
 
 ## Requirements
 
-- **GitBucket**: 4.44.0 – 4.48.0
+- **GitBucket**: 4.47.0 – 4.48.0
 - **Java**: 17 or 21 (required by GitBucket 4.42+)
 
 ## Installation
@@ -249,10 +249,7 @@ header contains the credential, so use it only in a trusted local environment.
 |-----------|--------|-------|
 | 4.48.0 | ✅ Supported | Current target |
 | 4.47.0 | ✅ Supported | |
-| 4.46.0 | ✅ Supported | |
-| 4.45.0 | ✅ Supported | |
-| 4.44.0 | ✅ Supported | |
-| < 4.44.0 | ❌ Not supported | Plugin API incompatible |
+| < 4.47.0 | ❌ Not supported | Unsupported by this release |
 
 ## Development
 
