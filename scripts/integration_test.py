@@ -121,7 +121,7 @@ def wait_for_gitbucket(base_url: str, user: str, password: str, timeout: int = 1
     return False
 
 
-def api_post(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, dict]:
+def api_post(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, object]:
     code, body = http_post(
         f"{base_url}/api/v3{path}",
         json.dumps(payload),
@@ -130,15 +130,15 @@ def api_post(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, d
     try:
         return code, json.loads(body)
     except Exception:
-        return code, {}
+        return code, body
 
 
-def api_get(base_url: str, path: str, auth: str) -> tuple[int, dict]:
+def api_get(base_url: str, path: str, auth: str) -> tuple[int, object]:
     code, body = http_get(f"{base_url}/api/v3{path}", auth=auth)
     try:
         return code, json.loads(body)
     except Exception:
-        return code, {}
+        return code, body
 
 
 def api_put(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, dict]:
@@ -353,7 +353,11 @@ def create_test_fixtures(base_url: str, user: str, password: str, opener) -> dic
             raise RuntimeError(f"Failed to resolve a branch for pull request fixture: HTTP {code}: {branches}")
 
         code, repository = api_get(base_url, f"/repos/{user}/{repo_name}", auth)
-        default_branch = repository.get("default_branch") if code == 200 else None
+        default_branch = (
+            repository.get("default_branch")
+            if code == 200 and isinstance(repository, dict)
+            else None
+        )
         base_branch = next(
             (branch for branch in branch_list if branch.get("name") == default_branch),
             branch_list[0],
@@ -376,6 +380,10 @@ def create_test_fixtures(base_url: str, user: str, password: str, opener) -> dic
                 "head": head_branch,
                 "base": default_branch,
             }, auth)
+            if not isinstance(pull_request, dict):
+                raise RuntimeError(
+                    f"Failed to create test pull request: HTTP {code}: {pull_request}"
+                )
             if code not in (200, 201) or not isinstance(pull_request.get("number"), int):
                 raise RuntimeError(f"Failed to create test pull request: HTTP {code}: {pull_request}")
             pull_request_number = pull_request["number"]
