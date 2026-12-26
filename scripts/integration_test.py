@@ -141,7 +141,7 @@ def api_get(base_url: str, path: str, auth: str) -> tuple[int, object]:
         return code, body
 
 
-def api_put(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, dict]:
+def api_put(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, object]:
     req = urllib.request.Request(
         f"{base_url}/api/v3{path}",
         data=json.dumps(payload).encode(),
@@ -154,13 +154,16 @@ def api_put(base_url: str, path: str, payload: dict, auth: str) -> tuple[int, di
     try:
         with urllib.request.urlopen(req) as resp:
             body = resp.read().decode()
-            return resp.status, json.loads(body) if body else {}
+            try:
+                return resp.status, json.loads(body)
+            except Exception:
+                return resp.status, body
     except urllib.error.HTTPError as e:
         body = e.read().decode()
         try:
             return e.code, json.loads(body)
         except Exception:
-            return e.code, {}
+            return e.code, body
 
 
 def gitbucket_web_session(base_url: str, user: str, password: str):
@@ -374,9 +377,36 @@ def create_test_fixtures(base_url: str, user: str, password: str, opener) -> dic
             if code not in (200, 201):
                 raise RuntimeError(f"Failed to create pull request branch: HTTP {code}: {ref}")
 
-            code, pull_request = api_post(base_url, f"/repos/{user}/{repo_name}/pulls", {
-                "title": "MCP pull request target test",
+            pr_issue_code, pr_issue = api_post(base_url, f"/repos/{user}/{repo_name}/issues", {
+                "title": "Pull request target issue",
                 "body": "Used to verify issue tools reject pull request numbers",
+            }, auth)
+            if pr_issue_code not in (200, 201) or not isinstance(pr_issue, dict):
+                raise RuntimeError(
+                    f"Failed to create pull request target issue: HTTP {pr_issue_code}: {pr_issue}"
+                )
+
+            pr_file = f"mcp-pr-{uuid.uuid4().hex[:8]}.txt"
+            pr_file_content = base64.b64encode(
+                b"This file creates a commit for the integration test pull request."
+            ).decode()
+            code, file_result = api_put(
+                base_url,
+                f"/repos/{user}/{repo_name}/contents/{pr_file}",
+                {
+                    "message": "Add pull request integration test file",
+                    "content": pr_file_content,
+                    "branch": head_branch,
+                },
+                auth,
+            )
+            if code not in (200, 201) or not isinstance(file_result, dict):
+                raise RuntimeError(
+                    f"Failed to create pull request head commit: HTTP {code}: {file_result}"
+                )
+
+            code, pull_request = api_post(base_url, f"/repos/{user}/{repo_name}/pulls", {
+                "issue": pr_issue["number"],
                 "head": head_branch,
                 "base": default_branch,
             }, auth)
