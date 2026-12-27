@@ -348,7 +348,7 @@ class MCPController
   /** Extract and validate Basic auth credentials. */
   private def authenticate(): Option[Account] =
     Option(request.getHeader("Authorization")).flatMap { header =>
-      if (!header.startsWith("Basic ")) return None
+      if (!MCPController.hasBasicAuthScheme(header)) return None
       try {
         val decoded = new String(Base64.getDecoder.decode(header.drop(6).trim), "UTF-8")
         val colon   = decoded.indexOf(':')
@@ -362,4 +362,9 @@ class MCPController
         case _: Exception => None
       }
     }
+}
+
+object MCPController {
+  private[mcpplugin] def hasBasicAuthScheme(header: String): Boolean =
+    header.regionMatches(true, 0, "Basic ", 0, 6)
 }
