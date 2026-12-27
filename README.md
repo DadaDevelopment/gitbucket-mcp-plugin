@@ -53,8 +53,18 @@ A [GitBucket](https://github.com/gitbucket/gitbucket) plugin that embeds a [Mode
 
 ## Requirements
 
-- **GitBucket**: 4.47.0 – 4.48.0
+- **GitBucket**: 4.47.0 – 4.48.0 (reported supported range)
 - **Java**: 17 or 21 (required by GitBucket 4.42+)
+
+## Compatibility
+
+- **Build compatibility**: the plugin is compiled against GitBucket 4.47.0.
+- **Reported support**: versions 4.47.0 through 4.48.0 are listed as supported.
+- **Explicit runtime validation**: GitBucket 4.48.0 was tested on 2026-12-09.
+
+Versions outside the reported support range are not supported, even if build or runtime
+compatibility happens to work. See [DEPLOY.md](DEPLOY.md) for the documented validation and
+known gaps.
 
 ## Installation
 
@@ -247,8 +257,9 @@ header contains the credential, so use it only in a trusted local environment.
 
 | GitBucket | Status | Notes |
 |-----------|--------|-------|
-| 4.48.0 | ✅ Supported | Current target |
-| 4.47.0 | ✅ Supported | |
+| 4.48.0 | ✅ Supported, runtime-tested | Tested on 2026-12-09 |
+| 4.47.0 | ✅ Supported | Build target; runtime compatibility not explicitly validated |
+| 4.46.1 | ⚠️ Historical validation only | Outside the reported support range; read/write behavior was validated historically |
 | < 4.47.0 | ❌ Not supported | Unsupported by this release |
 
 ## Development
