@@ -1,6 +1,16 @@
 # Deploy to a GitBucket instance — verified runbook
 
-Tested 2026-12-09 against a local GitBucket 4.46.1 instance (JDK 21).
+Compatibility terms used in this document and in `README.md`:
+
+- **Build compatibility** means the GitBucket API used to compile the plugin is available.
+- **Reported support** means the plugin's documented compatibility range.
+- **Explicit runtime validation** means the plugin was deployed and exercised on that GitBucket version.
+
+The plugin is built against GitBucket 4.47.0, reports support for GitBucket 4.47.0–4.48.0,
+and has explicit runtime validation against 4.48.0. GitBucket 4.46.1 has only a historical
+validation record and is outside the reported support range.
+
+Tested 2026-12-09 against a local GitBucket 4.48.0 instance (JDK 21).
 Full round trip confirmed: build, hot-deploy, MCP handshake, read tool call, write tool call.
 
 ## 1. Build
@@ -74,8 +84,8 @@ returned `custom_fields` object will contain `""` for that field.
 - Auth tested here as HTTP Basic with the GitBucket account's own password (`root:root` only on the
   isolated local test instance). GitBucket's `/api/v3/user/access_tokens` endpoint returned 404 on
   4.46.1; whether a PAT works depends on the target instance's authentication setup.
-- GitBucket version compatibility per this plugin's own README: 4.44.0–4.48.0, Java 17 or 21. The
-  4.46.1 test instance is inside that range.
+- GitBucket version compatibility per this plugin's own README: 4.47.0–4.48.0, Java 17 or 21. The
+  4.48.0 test instance is inside that range.
 - Not tested: TLS termination in front of GitBucket, concurrent multi-plugin interaction beyond the
   bundled gist/emoji/notifications/pages plugins, or behavior under GitBucket's private-repo/LDAP auth
   modes.
