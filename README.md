@@ -185,10 +185,17 @@ to the Copilot user configuration at `~/.copilot/mcp-config.json` (or
 }
 ```
 
-VS Code resolves `${NAME}` from the environment of the Copilot host. A workspace-root `.mcp.json`
-is also supported, but do not commit a literal credential in it. The deprecated
+VS Code and GitHub Copilot resolve the braced `${NAME}` form in HTTP header values. Do not use
+`${env:NAME}` or bare `$NAME` in the native Copilot configuration: `${env:NAME}` is for the separate
+Cursor configuration above, and bare `$NAME` is treated as literal text.
+
+Set `GITBUCKET_MCP_BASIC_AUTH` in the environment of the host that runs or connects to the server.
+For local VS Code, restart VS Code after changing the variable. For a remote session or container,
+set it in the remote host or container rather than only on the local machine. A workspace-root
+`.mcp.json` is supported, but do not commit a literal credential in it. The deprecated
 `.vscode/mcp.json` format is not the native configuration for GitHub Copilot. See the
 [VS Code MCP documentation](https://code.visualstudio.com/docs/agent-customization/mcp-servers)
+and [MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
 for configuration scope and setup details.
 
 ### Manual testing with curl
