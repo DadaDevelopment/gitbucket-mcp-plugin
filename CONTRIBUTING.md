@@ -10,7 +10,7 @@ cd gitbucket-mcp-plugin
 ./gradlew test
 ```
 
-You'll need **Java 17+** and **Gradle** (the wrapper is included).
+You'll need **Java 17 or 21** and **Gradle** (the wrapper is included).
 
 ## Project structure
 
