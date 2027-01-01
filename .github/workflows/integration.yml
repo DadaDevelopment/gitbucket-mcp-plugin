@@ -17,10 +17,12 @@ jobs:
         include:
           # Java 17 × all supported GitBucket versions
           - java: '17'
-            gitbucket: '4.48.0'
-          - java: '17'
             gitbucket: '4.47.0'
-          # Java 21 × latest GitBucket
+          - java: '17'
+            gitbucket: '4.48.0'
+          # Java 21 × all supported GitBucket versions
+          - java: '21'
+            gitbucket: '4.47.0'
           - java: '21'
             gitbucket: '4.48.0'
 
